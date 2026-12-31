@@ -44,7 +44,7 @@ P
 ); adb shell input tap $P; sleep 3; cap 4_editeur
 adb shell input tap 780 1050; sleep 4; cap 5_photo
 adb shell input tap 180 1590; sleep 4; cap 5b_photo
-touche "Enlever le fond"; sleep 8; cap 6_photo
+touche "=Enlever le fond"; sleep 10; cap 6_photo
 adb shell input tap 420 850; sleep 2; cap 7_texte
 adb shell input swipe 420 850 420 1050 600; sleep 2; cap 7b_deplace
 touche "Annuler la derni"; adb shell input keyevent BACK; sleep 1; touche "=Fond"; cap 8_fond
