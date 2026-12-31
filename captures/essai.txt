@@ -1,0 +1,4 @@
+Performing Streamed Install
+Success
+bord gauche: 531 1117
+bord haut: 828 885
