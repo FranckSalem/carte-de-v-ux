@@ -42,7 +42,7 @@ x=list(map(int,b[-1])); print((x[0]+x[2])//2,(x[1]+x[3])//2)
 P
 ); adb shell input tap $P; sleep 3; cap 4_editeur
 adb shell input tap 780 1050; sleep 4; cap 5_photo
-adb shell input tap 180 1250; sleep 4; cap 5b_photo
+adb shell input tap 180 1590; sleep 4; cap 5b_photo
 touche "Enlever le fond"; sleep 8; cap 6_photo
 adb shell input tap 420 850; sleep 2; cap 7_texte
 adb shell input swipe 420 850 420 1050 600; sleep 2; cap 7b_deplace

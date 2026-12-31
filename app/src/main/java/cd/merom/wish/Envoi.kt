@@ -60,7 +60,7 @@ fun EcranContacts(vm: App) {
         if (vm.contacts.isNotEmpty() || permis) {
             OutlinedTextField(recherche, { recherche = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Chercher un nom ou un numéro") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
             Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("tous" to "Tous", "whatsapp" to "Sur WhatsApp", "choisis" to "Choisis ($n)").forEach { (f, t) -> FilterChip(filtre == f, { filtre = f }, { Text(t) }) }
+                listOf("tous" to "Tous", "whatsapp" to "WhatsApp", "choisis" to "Choisis ($n)").forEach { (f, t) -> FilterChip(filtre == f, { filtre = f }, { Text(t) }) }
                 val cles = liste.map { it.cle }.toSet(); val tout = liste.isNotEmpty() && liste.all { it.choisi }
                 TextButton({ vm.majContacts(vm.contacts.map { if (it.cle in cles) it.copy(choisi = !tout) else it }) }) { Text(if (tout) "Tout décocher" else "Tout cocher") }
             }
