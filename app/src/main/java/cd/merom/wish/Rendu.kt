@@ -424,7 +424,7 @@ object Decors {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val h = r.height(); val corps = r.right - h * 1.7f
         p.color = 0x77000000; p.maskFilter = BlurMaskFilter(16f, BlurMaskFilter.Blur.NORMAL)
-        cv.drawRoundRect(RectF(r.left, r.top + 22, corps + h, r.bottom + 22), h / 2, h / 2, p); p.maskFilter = null
+        cv.drawRoundRect(RectF(r.left, r.top + 22, corps + h, r.bottom + 22), h / 2, h / 2, p); p.maskFilter = null; p.color = -0x1000000
         p.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(Rendu.eclaircir(a, .15f), Rendu.eclaircir(a, .5f), a, 0xFF0C0C10.toInt()), floatArrayOf(0f, .25f, .6f, 1f), Shader.TileMode.CLAMP)
         cv.drawRoundRect(RectF(r.left, r.top, corps, r.bottom), h * .3f, h * .3f, p)
         cv.drawPath(Path().apply { moveTo(corps - h * .3f, r.top); lineTo(corps, r.top); lineTo(corps + h, r.top + h * .3f); lineTo(corps + h, r.bottom - h * .3f); lineTo(corps, r.bottom); lineTo(corps - h * .3f, r.bottom); close() }, p)

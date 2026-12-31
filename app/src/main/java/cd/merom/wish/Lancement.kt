@@ -43,8 +43,9 @@ fun EcranLancement(fin: () -> Unit) {
     var fini by remember { mutableStateOf(false) }
     fun stop() { if (!fini) { fini = true; terminer() } }
     LaunchedEffect(Unit) {
-        val debut = withFrameNanos { it }
-        while (t < DUREE) withFrameNanos { t = (it - debut) / 1e9f }
+        var avant = withFrameNanos { it }
+        // Une image lente au démarrage ralentit l'animation au lieu de la faire sauter.
+        while (t < DUREE) withFrameNanos { t += ((it - avant) / 1e9f).coerceAtMost(.05f); avant = it }
         stop()
     }
     val police = remember { Rendu.police(ctx, "fredoka") }
