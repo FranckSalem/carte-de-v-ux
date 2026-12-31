@@ -95,7 +95,7 @@ fun EcranContacts(vm: App) {
                     Text("Carte à envoyer : ${vm.carte.nom}", color = Doux, fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(10.dp))
-                GrosBouton(if (n == 0) "Coche au moins une personne" else "Préparer $n carte${if (n > 1) "s" else ""}", Icons.AutoMirrored.Filled.Send, Modifier.fillMaxWidth(), n > 0) { vm.ecran = Ecran.Envoi }
+                GrosBouton(if (n == 0) "Coche au moins une personne" else "Vérifier les noms ($n)", Icons.Filled.Edit, Modifier.fillMaxWidth(), n > 0) { vm.ecran = Ecran.Noms }
             }
         }
     }
@@ -129,6 +129,34 @@ fun EcranContacts(vm: App) {
     }
 }
 
+/** Dernière vérification : tous les noms choisis, chacun modifiable, avant de préparer les cartes. */
+@Composable
+fun EcranNoms(vm: App) {
+    val file = vm.contacts.filter { it.choisi }
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+        Barre("Noms sur les cartes", { vm.ecran = Ecran.Contacts })
+        Text("Corrige les noms comme tu veux les voir écrits. Ton répertoire ne change pas.", color = Doux, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(file, { it.cle }) { d ->
+                ChampNom(vm, d, if (d.nomContact != d.nomCarte && !d.manuel) "Dans ton répertoire : ${d.nomContact}" else "+${d.cle}")
+            }
+        }
+        Surface(color = Panneau) {
+            GrosBouton("Continuer vers l'envoi", Icons.AutoMirrored.Filled.Send, Modifier.fillMaxWidth().padding(14.dp), file.isNotEmpty() && file.none { it.nomCarte.isBlank() }) { vm.ecran = Ecran.Envoi }
+        }
+    }
+}
+
+@Composable
+private fun ChampNom(vm: App, d: Destinataire, aide: String) {
+    var nom by remember(d.cle) { mutableStateOf(d.nomCarte) }
+    OutlinedTextField(nom, { nom = it; vm.majContact(d.cle) { x -> x.copy(nomCarte = it, nomModifie = true) } }, Modifier.fillMaxWidth(),
+        label = { Text("Nom sur la carte") }, singleLine = true, isError = nom.isBlank(), shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words),
+        supportingText = { Text(if (nom.isBlank()) "Écris un nom" else aide, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingIcon = { if (nom.isNotEmpty()) IconButton({ nom = ""; vm.majContact(d.cle) { it.copy(nomCarte = "", nomModifie = true) } }) { Icon(Icons.Filled.Close, "Effacer le nom") } else Icon(Icons.Filled.Edit, null) })
+}
+
 @Composable
 fun DialogueNom(vm: App, d: Destinataire, fermer: () -> Unit) {
     var nom by remember { mutableStateOf(d.nomCarte) }
@@ -150,14 +178,13 @@ fun EcranEnvoi(vm: App) {
     var cle by remember { mutableStateOf(file.firstOrNull { !it.envoye }?.cle) }
     var parti by remember { mutableStateOf<String?>(null) }      // WhatsApp vient d'être ouvert pour cette personne
     var confirmer by remember { mutableStateOf(false) }
-    var modif by remember { mutableStateOf(false) }
     val d = file.find { it.cle == cle }
     val servis = file.count { it.envoye }
     fun suivant() { val i = file.indexOfFirst { it.cle == cle }; cle = (file.drop(i + 1) + file.take(i + 1)).firstOrNull { !it.envoye && it.cle != cle }?.cle ?: file.find { it.cle == cle && !it.envoye }?.cle }
     LifecycleResumeEffect(Unit) { if (parti != null) confirmer = true; onPauseOrDispose { } }
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Barre("Envoyer sur WhatsApp", { vm.ecran = Ecran.Contacts })
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Barre("Envoyer sur WhatsApp", { vm.ecran = Ecran.Noms })
         LinearProgressIndicator({ if (file.isEmpty()) 0f else servis / file.size.toFloat() }, Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(8.dp).clip(RoundedCornerShape(4.dp)), color = Vert, trackColor = Panneau2)
         Text("$servis envoyée${if (servis > 1) "s" else ""} sur ${file.size}", color = Doux, modifier = Modifier.padding(8.dp))
         if (d == null) {
@@ -167,16 +194,10 @@ fun EcranEnvoi(vm: App) {
                 GrosBouton("Retour à l'accueil", Icons.Filled.Home) { vm.ecran = Ecran.Accueil }
             }
         } else {
-            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(d.nomCarte, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("+${d.cle}", color = Doux, fontSize = 13.sp)
-                }
-                IconButton({ modif = true }) { Icon(Icons.Filled.Edit, "Modifier le nom", tint = Or) }
-            }
+            Box(Modifier.padding(horizontal = 18.dp)) { ChampNom(vm, d, "+${d.cle}") }
             Box(Modifier.weight(1f).padding(14.dp), Alignment.Center) { Miniature(vm, vm.carte, d.nomCarte, 900, editeur = false) }
             Column(Modifier.padding(horizontal = 18.dp)) {
-                GrosBouton("Ouvrir WhatsApp pour ${d.nomCarte}", Icons.AutoMirrored.Filled.Send, Modifier.fillMaxWidth(), couleur = Vert) {
+                GrosBouton("Ouvrir WhatsApp", Icons.AutoMirrored.Filled.Send, Modifier.fillMaxWidth(), d.nomCarte.isNotBlank(), Vert) {
                     vm.travail("Préparation de la carte…") {
                         val i = withContext(Dispatchers.IO) { vm.d.versWhatsApp(vm.carte, d) }
                         if (i == null) vm.dire("WhatsApp n'est pas installé sur ce téléphone. Utilise « Autre application ».")
@@ -190,7 +211,6 @@ fun EcranEnvoi(vm: App) {
             }
         }
     }
-    if (modif && d != null) DialogueNom(vm, d) { modif = false }
     if (confirmer) {
         val p = file.find { it.cle == parti }
         if (p == null) { confirmer = false; parti = null } else AlertDialog({ }, { Button({

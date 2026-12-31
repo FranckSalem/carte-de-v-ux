@@ -59,27 +59,29 @@ fun EcranEditeur(vm: App) {
     var fondOuvert by remember { mutableStateOf(false) }
     var decorOuvert by remember { mutableStateOf(false) }
     var signatureOuverte by remember { mutableStateOf(false) }
+    var doigtOuvert by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var refaire by remember { mutableStateOf(false) }
     var cible by remember { mutableStateOf("") }           // id d'un élément, "fond", "+photo", "+logo"
     var photoRecue by remember { mutableStateOf<Uri?>(null) }
 
+    fun roleCible() = when (cible) { "+photo" -> "photo"; "+logo" -> "logo"; "+signature" -> "signature"; "fond" -> ""; else -> vm.carte.calques.find { it.id == cible }?.role ?: "" }
     fun poser(uri: Uri, detourer: Boolean) {
         val c = cible
-        vm.importer(uri, detourer) { fichier, original ->
+        vm.importer(uri, detourer, roleCible()) { fichier, original ->
             val coupe = fichier != original
             when (c) {
                 "fond" -> vm.changer { it.copy(fondImage = fichier) }
                 "+photo" -> vm.ajouter(Calque(type = "image", titre = "Photo", role = "photo", x = k.w / 2f, y = k.h / 2f, w = 420f, h = 520f, fichier = fichier, original = original, remplir = !coupe))
                 "+logo" -> vm.ajouter(Calque(type = "image", titre = "Logo", role = "logo", x = k.w / 2f, y = k.h / 2f, w = 180f, h = 180f, fichier = fichier, original = original))
-                else -> vm.modifier(c) { it.copy(fichier = fichier, original = original, remplir = it.role == "photo" && !coupe) }
+                "+signature" -> vm.ajouter(Calque(type = "image", titre = "Signature", role = "signature", x = k.w / 2f, y = k.h * .8f, w = 300f, h = 150f, fichier = fichier, original = original))
+                else -> vm.modifier(c) { it.nouvelleImage(fichier, original, it.role == "photo" && !coupe) }
             }
         }
     }
     val choixPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
         if (u != null) {
-            val photo = cible == "+photo" || k.calques.find { it.id == cible }?.role == "photo"
-            if (photo) photoRecue = u else poser(u, false)
+            if (roleCible() in setOf("photo", "signature")) photoRecue = u else poser(u, false)
         }
     }
     fun prendre(c: String) { cible = c; choixPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -119,12 +121,12 @@ fun EcranEditeur(vm: App) {
                         sel != null -> PanneauCalque(vm, sel, { prendre(sel.id) }, { cible = sel.id; signatureOuverte = true })
                         fondOuvert -> PanneauFond(vm) { prendre("fond") }
                         else -> {
-                            Text("Touche un élément de la carte pour le modifier, glisse-le pour le déplacer, ou pince pour l'agrandir.", color = Doux, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+                            Text("Touche un élément de la carte pour le modifier, glisse-le pour le déplacer, ou pince pour l'agrandir. Les points blancs déplacent chaque bord.", color = Doux, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Outil("Texte", Icons.Filled.TextFields) { vm.ajouter(Calque(type = "texte", titre = "Texte", texte = "Mon texte", x = k.w / 2f, y = k.h / 2f, w = 500f, taille = 60f, police = "montserrat_gras", align = "centre", couleur = hex(0xFFFFC04D))) }
                                 Outil("Photo", Icons.Filled.AddAPhoto) { prendre("+photo") }
                                 Outil("Logo", Icons.Filled.AddPhotoAlternate) { prendre("+logo") }
-                                Outil("Signature", Icons.Filled.Draw) { cible = ""; signatureOuverte = true }
+                                Outil("Signature", Icons.Filled.Draw) { cible = "+signature"; signatureOuverte = true }
                                 Outil("Décor", Icons.Filled.AutoAwesome) { decorOuvert = true }
                             }
                         }
@@ -135,9 +137,10 @@ fun EcranEditeur(vm: App) {
     }
 
     photoRecue?.let { u ->
-        AlertDialog({ photoRecue = null }, { TextButton({ photoRecue = null; poser(u, true) }) { Text("Enlever le fond") } },
-            dismissButton = { TextButton({ photoRecue = null; poser(u, false) }) { Text("Garder la photo entière") } },
-            title = { Text("Ta photo") }, text = { Text("Enlever le fond laisse seulement la personne, comme sur une affiche. Le travail se fait sur ton téléphone.") })
+        val sig = roleCible() == "signature"
+        AlertDialog({ photoRecue = null }, { TextButton({ photoRecue = null; poser(u, true) }) { Text(if (sig) "Enlever le papier" else "Enlever le fond") } },
+            dismissButton = { TextButton({ photoRecue = null; poser(u, false) }) { Text(if (sig) "Garder l'image entière" else "Garder la photo entière") } },
+            title = { Text(if (sig) "Ta signature" else "Ta photo") }, text = { Text(if (sig) "Enlever le papier garde seulement l'encre, pour que la signature se pose bien sur la carte." else "Enlever le fond laisse seulement la personne, comme sur une affiche. Le travail se fait sur ton téléphone.") })
     }
     if (refaire) AlertDialog({ refaire = false }, { TextButton({ refaire = false; vm.choisi = null; vm.changer { Modeles.neuf(it.modele) } }) { Text("Remettre à zéro") } },
         dismissButton = { TextButton({ refaire = false }) { Text("Garder ma carte") } }, title = { Text("Remettre le modèle à zéro ?") }, text = { Text("Tes textes, photos et couleurs de cette carte seront remplacés par le modèle de départ.") })
@@ -153,11 +156,18 @@ fun EcranEditeur(vm: App) {
             }, { Text(n) }) }
         }
     })
-    if (signatureOuverte) DialogueSignature({ signatureOuverte = false }) { b ->
-        signatureOuverte = false
+    if (signatureOuverte) AlertDialog({ signatureOuverte = false }, { TextButton({ signatureOuverte = false }) { Text("Annuler") } }, title = { Text("Ta signature") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GrosBouton("Signer au doigt", Icons.Filled.Draw, Modifier.fillMaxWidth()) { signatureOuverte = false; doigtOuvert = true }
+            GrosBouton("Image de ma signature", Icons.Filled.AddPhotoAlternate, Modifier.fillMaxWidth()) { signatureOuverte = false; prendre(cible) }
+            Text("Avec une photo de ta signature sur papier, l'application peut enlever le papier et garder seulement l'encre.", color = Doux, fontSize = 13.sp)
+        }
+    })
+    if (doigtOuvert) DialogueSignature({ doigtOuvert = false }) { b ->
+        doigtOuvert = false
         val f = vm.d.enregistrer(b)
-        if (cible.isEmpty()) vm.ajouter(Calque(type = "image", titre = "Signature", role = "signature", x = k.w / 2f, y = k.h * .8f, w = 300f, h = 150f, fichier = f, original = f))
-        else vm.modifier(cible) { it.copy(fichier = f, original = f) }
+        if (cible == "+signature") vm.ajouter(Calque(type = "image", titre = "Signature", role = "signature", x = k.w / 2f, y = k.h * .8f, w = 300f, h = 150f, fichier = f))
+        else vm.modifier(cible) { it.nouvelleImage(f, "", false) }
     }
 }
 
@@ -180,16 +190,46 @@ private fun Toile(vm: App, modifier: Modifier, vide: (Calque) -> Unit) {
         snapshotFlow { vm.carte }.conflate().collect { value = vm.rendu(it, 810, null, true) }
     }
     val surVide by rememberUpdatedState(vide)
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val e = min(constraints.maxWidth / k.w.toFloat(), constraints.maxHeight / k.h.toFloat())
+    BoxWithConstraints(modifier) {
         val dens = androidx.compose.ui.platform.LocalDensity.current
-        val taille = with(dens) { Modifier.size((k.w * e).toDp(), (k.h * e).toDp()) }
-        Box(taille.clip(RoundedCornerShape(8.dp)).pointerInput(vm.active, e) {
+        val marge = with(dens) { 12.dp.toPx() }; val rayon = with(dens) { 24.dp.toPx() }; val court = with(dens) { 64.dp.toPx() }
+        val lw = constraints.maxWidth.toFloat(); val lh = constraints.maxHeight.toFloat()
+        val e = max(.02f, min((lw - 2 * marge) / k.w, (lh - 2 * marge) / k.h))
+        val org = Offset((lw - k.w * e) / 2, (lh - k.h * e) / 2)
+        Box(Modifier.fillMaxSize().pointerInput(vm.active, e, org) {
             awaitEachGesture {
                 val bas = awaitFirstDown()
-                val p = bas.position / e
-                val touches = vm.carte.calques.filter { it.visible && contient(it, Rendu.boite(ctx, it, null), p) }.reversed()
+                val p = (bas.position - org) / e
                 val avant = vm.choisi
+                // 1. Une poignée de l'élément sélectionné ?
+                val sel = vm.carte.calques.find { it.id == avant && it.visible }
+                val haut = sel?.let { Rendu.boite(ctx, it, null).y } ?: 0f
+                val poignee = sel?.ajusterCadre()?.let { c -> poignees(c, if (c.type == "texte") haut else c.h, e, court)
+                    .map { it to (it.position * e + org - bas.position).getDistance() }
+                    .filter { (_, d) -> d < rayon && d < (Offset(c.x, c.y) * e + org - bas.position).getDistance() * .9f }.minByOrNull { it.second }?.first }
+                if (sel != null && poignee != null) {
+                    var cumul = Offset.Zero; var bouge = false
+                    do {
+                        val ev = awaitPointerEvent()
+                        cumul += ev.calculatePan()
+                        if (!bouge && cumul.getDistance() > viewConfiguration.touchSlop / 2) { bouge = true; vm.memoriser() }
+                        if (bouge) {
+                            val a = -sel.rot * PI.toFloat() / 180
+                            val dx = (cumul.x * cos(a) - cumul.y * sin(a)) / e; val dy = (cumul.x * sin(a) + cumul.y * cos(a)) / e
+                            // toujours calculé depuis l'état de départ : revenir en arrière avec le doigt annule le geste
+                            val n = when {
+                                poignee.sx != 0 && poignee.sy != 0 -> sel.coin(poignee.sx, poignee.sy, dx, dy, haut)
+                                poignee.sx != 0 -> sel.bord(if (poignee.sx < 0) "gauche" else "droite", dx * poignee.sx)
+                                else -> sel.bord(if (poignee.sy < 0) "haut" else "bas", dy * poignee.sy)
+                            }
+                            vm.modifier(sel.id, false) { n }
+                        }
+                        ev.changes.forEach { it.consume() }
+                    } while (ev.changes.any { it.pressed })
+                    return@awaitEachGesture
+                }
+                // 2. Sinon : choisir, déplacer, pincer, tourner
+                val touches = vm.carte.calques.filter { it.visible && contient(it, Rendu.boite(ctx, it, null), p) }.reversed()
                 val prise = touches.find { it.id == avant } ?: touches.firstOrNull()
                 var bouge = false; var cumul = Offset.Zero; var zc = 1f; var rc = 0f
                 do {
@@ -212,20 +252,48 @@ private fun Toile(vm: App, modifier: Modifier, vide: (Calque) -> Unit) {
                     if (c != null) surVide(c)
                 }
             }
-        }) {
-            apercu?.takeIf { abs(it.width.toFloat() / it.height - k.w.toFloat() / k.h) < .02f }?.let { Image(it.asImageBitmap(), "Ta carte", Modifier.fillMaxSize()) }
-            k.calques.find { it.id == vm.choisi }?.let { c ->
-                val b = remember(c) { Rendu.boite(ctx, c, null) }
+        }, Alignment.Center) {
+            Box(with(dens) { Modifier.size((k.w * e).toDp(), (k.h * e).toDp()) }.clip(RoundedCornerShape(8.dp))) {
+                apercu?.takeIf { abs(it.width.toFloat() / it.height - k.w.toFloat() / k.h) < .02f }?.let { Image(it.asImageBitmap(), "Ta carte", Modifier.fillMaxSize()) }
+            }
+            k.calques.find { it.id == vm.choisi }?.let { choisi ->
+                val c = remember(choisi) { choisi.ajusterCadre() }
+                val b = remember(choisi) { Rendu.boite(ctx, c, null) }
                 Canvas(Modifier.fillMaxSize()) {
-                    val o = Offset(c.x * e, c.y * e); val s = Size(b.x * e + 8, b.y * e + 8)
+                    val o = Offset(c.x, c.y) * e + org; val s = Size(b.x * e, b.y * e)
                     rotate(c.rot, o) {
                         drawRect(Color(0x99000000), o - Offset(s.width / 2, s.height / 2), s, style = Stroke(5f))
-                        drawRect(Or, o - Offset(s.width / 2, s.height / 2), s, style = Stroke(3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f))))
+                        drawRect(Or, o - Offset(s.width / 2, s.height / 2), s, style = Stroke(3f))
+                    }
+                    if (c.visible) poignees(c, b.y, e, court).forEach { q ->
+                        val pos = q.position * e + org
+                        if (q.sx != 0 && q.sy != 0) { drawCircle(Color(0x66000000), 10.dp.toPx(), pos); drawCircle(Color.White, 8.dp.toPx(), pos); drawCircle(Or, 5.5.dp.toPx(), pos) }
+                        else rotate(c.rot + if (q.sx != 0) 90f else 0f, pos) {
+                            val t = Size(24.dp.toPx(), 9.dp.toPx()); val cr = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+                            drawRoundRect(Color(0x66000000), pos - Offset(t.width / 2 + 3, t.height / 2 + 3), Size(t.width + 6, t.height + 6), cr)
+                            drawRoundRect(Color.White, pos - Offset(t.width / 2, t.height / 2), t, cr)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private class Poignee(val sx: Int, val sy: Int, val position: Offset)
+
+/** Coins = agrandir ; milieux des côtés = déplacer ce bord. Les côtés trop courts n'ont pas de poignée au milieu. */
+private fun poignees(c: Calque, h: Float, e: Float, court: Float): List<Poignee> {
+    val a = c.rot * PI.toFloat() / 180
+    val l = mutableListOf<Poignee>()
+    for (sx in -1..1) for (sy in -1..1) {
+        if (sx == 0 && sy == 0) continue
+        if (sy == 0 && h * e < court && c.type != "texte") continue
+        if (sx == 0 && (c.w * e < court || c.type == "texte")) continue
+        val dx = sx * c.w / 2; val dy = sy * h / 2
+        l.add(Poignee(sx, sy, Offset(c.x + dx * cos(a) - dy * sin(a), c.y + dx * sin(a) + dy * cos(a))))
+    }
+    return l
 }
 
 fun Calque.agrandir(z: Float): Calque {
@@ -247,6 +315,13 @@ private fun Reglage(n: String, v: Float, plage: ClosedFloatingPointRange<Float>,
 @Composable
 private fun PanneauCalque(vm: App, c: Calque, changerImage: () -> Unit, signer: () -> Unit) {
     fun m(h: Boolean = true, f: (Calque) -> Calque) = vm.modifier(c.id, h, f)
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(c.titre, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1)
+        TextButton({ m { it.copy(visible = !it.visible) } }) { Text(if (c.visible) "Cacher" else "Afficher") }
+        Button({ vm.supprimer(c.id); vm.dire("« ${c.titre} » supprimé. La flèche en haut permet de revenir en arrière.") }, colors = ButtonDefaults.buttonColors(Color(0xFFD8323F), Color.White), contentPadding = PaddingValues(horizontal = 14.dp)) {
+            Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)); Text(" Supprimer", fontWeight = FontWeight.Bold)
+        }
+    }
     if (c.type == "texte") key(c.id) {
         var premier by remember { mutableStateOf(true) }
         var saisie by remember { mutableStateOf(c.texte) }
@@ -270,22 +345,23 @@ private fun PanneauCalque(vm: App, c: Calque, changerImage: () -> Unit, signer: 
     }
     if (c.type == "image") {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (c.role == "signature") Button(signer) { Text("Signer au doigt") }
-            Button(changerImage) { Text(if (c.fichier.isEmpty()) "Choisir une image" else "Changer l'image") }
-            if (c.fichier.isNotEmpty()) {
+            if (c.role == "signature") Button(signer) { Text(if (c.fichier.isEmpty()) "Ajouter ma signature" else "Changer la signature") }
+            else Button(changerImage) { Text(if (c.fichier.isEmpty()) "Choisir une image" else "Changer l'image") }
+            if (c.fichier.isNotEmpty() && c.original.isNotEmpty()) {
                 if (c.fichier == c.original) FilledTonalButton({
-                    vm.travail("Je découpe la photo…") {
-                        val f = withContext(Dispatchers.Default) { vm.d.enleverFond(c.original) }
-                        if (f == null) vm.dire("Je n'ai pas trouvé de personne sur cette image.") else m { it.copy(fichier = f, remplir = false) }
+                    vm.travail("Je découpe l'image…") {
+                        val f = withContext(Dispatchers.Default) { vm.d.decouper(c.role, c.original) }
+                        if (f == null) vm.dire(if (c.role == "signature") "Je n'ai pas pu séparer la signature du papier." else "Je n'ai pas trouvé de personne sur cette image.") else m { it.nouvelleImage(f, it.original, false) }
                     }
-                }) { Text("Enlever le fond") }
-                else FilledTonalButton({ m { it.copy(fichier = it.original, remplir = it.role == "photo") } }) { Text("Remettre le fond") }
+                }) { Text(if (c.role == "signature") "Enlever le papier" else "Enlever le fond") }
+                else FilledTonalButton({ m { it.nouvelleImage(it.original, it.original, it.role == "photo") } }) { Text(if (c.role == "signature") "Remettre le papier" else "Remettre le fond") }
             }
         }
         if (c.fichier.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("rect" to "Normal", "arrondi" to "Coins ronds", "cercle" to "Cercle").forEach { (a, n) -> FilterChip(c.masque == a, { m { it.copy(masque = a) } }, { Text(n) }) }
-            FilterChip(c.remplir, { m { it.copy(remplir = !it.remplir) } }, { Text("Remplir le cadre") })
+            if (c.cadre) AssistChip({ m { it.imageEntiere() } }, { Text("Image entière") })
         }
+        if (c.fichier.isNotEmpty() && c.role == "signature" && c.fichier != c.original) Couleurs("Couleur de l'encre (Aucune = couleur d'origine)", c.teinte, true) { v -> m { it.copy(teinte = v) } }
     }
     if (c.type == "decor") {
         Couleurs("Couleur", c.couleur) { v -> m { it.copy(couleur = v) } }
@@ -293,15 +369,39 @@ private fun PanneauCalque(vm: App, c: Calque, changerImage: () -> Unit, signer: 
     }
     if (c.type != "texte") {
         Reglage("Taille", c.w, 40f..1400f, vm::memoriser) { v -> m(false) { it.agrandir(v / it.w) } }
-        Reglage("Hauteur", c.h, 3f..1400f, vm::memoriser) { v -> m(false) { it.copy(h = v) } }
+    }
+    Bords(vm, c)
+    if (c.type == "image" && c.fichier.isNotEmpty()) {
+        Reglage("Bordure", c.contour, 0f..40f, vm::memoriser) { v -> m(false) { it.copy(contour = if (v < 1) 0f else v) } }
+        if (c.contour > 0) Couleurs("Couleur de la bordure", c.couleur) { v -> m { it.copy(couleur = v) } }
     }
     Reglage("Rotation", ((c.rot % 360) + 540) % 360 - 180, -180f..180f, vm::memoriser) { v -> m(false) { it.copy(rot = if (abs(v) < 3) 0f else v) } }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        AssistChip({ m { it.copy(visible = !it.visible) } }, { Text(if (c.visible) "Cacher" else "Afficher") })
         AssistChip({ vm.ajouter(c.copy(id = java.util.UUID.randomUUID().toString(), x = c.x + 40, y = c.y + 40)) }, { Text("Dupliquer") })
         AssistChip({ vm.changer { k -> k.copy(calques = k.calques.filter { it.id != c.id } + c) } }, { Text("Premier plan") })
         AssistChip({ vm.changer { k -> k.copy(calques = listOf(c) + k.calques.filter { it.id != c.id }) } }, { Text("Arrière-plan") })
-        AssistChip({ vm.choisi = null; vm.changer { k -> k.copy(calques = k.calques.filter { it.id != c.id }) } }, { Text("Supprimer", color = Corail) })
+    }
+}
+
+/** Réglage précis de chaque bord, en plus des poignées sur la carte. */
+@Composable
+private fun Bords(vm: App, c: Calque) {
+    val cotes = if (c.type == "texte") listOf("gauche" to "Gauche", "droite" to "Droite") else listOf("gauche" to "Gauche", "droite" to "Droite", "haut" to "Haut", "bas" to "Bas")
+    Text("Bords : tire les points sur la carte, ou utilise ces boutons", color = Doux, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+    if (c.type == "image" && c.fichier.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(!c.etirer, { vm.modifier(c.id) { it.copy(etirer = false) } }, { Text("Rogner l'image") })
+        FilterChip(c.etirer, { vm.modifier(c.id) { it.copy(etirer = true) } }, { Text("Étirer l'image") })
+    }
+    cotes.chunked(2).forEach { ligne ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ligne.forEach { (id, n) ->
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Panneau2), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ vm.modifier(c.id) { it.bord(id, -15f) } }) { Icon(Icons.Filled.Remove, "Diminuer : $n", tint = Or) }
+                    Text(n, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 13.sp)
+                    IconButton({ vm.modifier(c.id) { it.bord(id, 15f) } }) { Icon(Icons.Filled.Add, "Agrandir : $n", tint = Or) }
+                }
+            }
+        }
     }
 }
 

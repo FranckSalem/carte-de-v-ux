@@ -26,6 +26,17 @@ i=1; for c in "Joseph Mbala:0812345678" "Maman Marie:+243998765432" "Pasteur Emm
   i=$((i+1)); done
 pip install -q --break-system-packages scikit-image pillow 2>/dev/null || pip install -q scikit-image pillow
 python3 -c "import skimage.data,PIL.Image as I; I.fromarray(skimage.data.astronaut()).save('/tmp/personne.jpg')"
+python3 - <<'P'
+from PIL import Image, ImageDraw, ImageFilter
+import math, random
+im=Image.new('RGB',(1200,800)); q=im.load()
+for y in range(800):
+    for x in range(1200):
+        v=int(215-60*x/1200-35*y/800+random.randint(-5,5)); q[x,y]=(v,v-4,v-12)
+d=ImageDraw.Draw(im); pts=[(200+t*2.0,420+130*math.sin(t/22)*math.cos(t/90)+t*.05) for t in range(400)]
+d.line(pts,fill=(35,45,120),width=9,joint='curve'); d.line([(230,600),(1000,560)],fill=(35,45,120),width=8)
+im.filter(ImageFilter.GaussianBlur(1)).save('/tmp/signature.jpg')
+P
 adb push /tmp/personne.jpg /sdcard/Pictures/personne.jpg
 adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
 adb logcat -c
@@ -45,14 +56,25 @@ P
 adb shell input tap 780 1050; sleep 4; cap 5_photo
 adb shell input tap 180 1590; sleep 4; cap 5b_photo
 touche "=Enlever le fond"; sleep 10; cap 6_photo
-adb shell input tap 420 850; sleep 2; cap 7_texte
-adb shell input swipe 420 850 420 1050 600; sleep 2; cap 7b_deplace
-touche "Annuler la derni"; adb shell input keyevent BACK; sleep 1; touche "=Fond"; cap 8_fond
+glisse() { # depuis le milieu d'un bord : cherche rien, coordonnees directes
+  adb shell input swipe $1 $2 $3 $4 700; sleep 2; }
+python3 -c "print('photo')"
+adb push /tmp/signature.jpg /sdcard/Pictures/signature.jpg
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null
+P=$(python3 outils/bord.py $S/6_photo.png gauche); echo "bord gauche: $P" >> $S/essai.txt; set -- $P
+glisse $1 $2 $(($1+130)) $2; cap 7_rogne
+P=$(python3 outils/bord.py $S/7_rogne.png haut); echo "bord haut: $P" >> $S/essai.txt; set -- $P
+glisse $1 $2 $1 $(($2-160)); cap 7b_agrandi
+adb shell input keyevent BACK; sleep 1
+touche "=Signature"; cap 8_signature; touche "=Image de ma signature"; sleep 3; adb shell input tap 180 1590; sleep 3; touche "=Enlever le papier"; sleep 6; cap 8b_signature
+adb shell input keyevent BACK; sleep 1
+adb shell input tap 420 850; sleep 2; cap 8c_titre; touche "Supprimer"; cap 8d_supprime; touche "Annuler la derni"
 touche "=Envoyer"; touche "Utiliser mes contacts"; touche "=Allow"; sleep 3; cap 9_liste
 touche "Modifier le nom de Joseph"
 adb shell input tap 540 1150; adb shell input keyevent KEYCODE_MOVE_END; adb shell input text "%sJunior"; sleep 1; cap 10_nom; touche "=Enregistrer"
 touche "=Tout cocher"; cap 11_coches
-touche "Préparer"; sleep 3; cap 12_envoi
+touche "Vérifier les noms"; cap 11b_noms
+touche "Continuer"; sleep 3; cap 12_envoi
 touche "Autre application"; sleep 4; cap 13_partage
 adb shell input keyevent BACK; sleep 2; cap 14_retour
 touche "Oui, personne"; sleep 3; cap 15_suivant

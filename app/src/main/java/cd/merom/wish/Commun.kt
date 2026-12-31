@@ -90,7 +90,7 @@ fun EcranAccueil(vm: App) {
     }
     if (apropos) AlertDialog({ apropos = false }, { TextButton({ apropos = false }) { Text("Fermer") } },
         icon = { Image(painterResource(R.drawable.logo), null, Modifier.size(84.dp)) },
-        title = { Text("Merom Wish 1.0", textAlign = TextAlign.Center) },
+        title = { Text("Merom Wish 1.1", textAlign = TextAlign.Center) },
         text = { Text("Des cartes de vœux au nom de chacun.\n\nConçue par Franck Salem.\n\nTes photos et tes contacts restent sur ton téléphone. Une carte ne part que lorsque tu appuies sur Envoyer dans WhatsApp.") })
 }
 

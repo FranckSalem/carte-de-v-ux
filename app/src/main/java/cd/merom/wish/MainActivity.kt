@@ -47,7 +47,7 @@ val Degrade = Brush.linearGradient(listOf(Color(0xFF1B5A8C), Color(0xFF1E2A66), 
 val Titre = FontFamily(Font(R.font.fredoka))
 val Corps = FontFamily(Font(R.font.montserrat, FontWeight.Normal), Font(R.font.montserrat_gras, FontWeight.Bold))
 
-enum class Ecran { Lancement, Accueil, Editeur, Contacts, Envoi }
+enum class Ecran { Lancement, Accueil, Editeur, Contacts, Noms, Envoi }
 
 class App(app: Application) : AndroidViewModel(app) {
     val d = Donnees(app)
@@ -114,11 +114,13 @@ class App(app: Application) : AndroidViewModel(app) {
 
     fun dire(m: String) = Toast.makeText(getApplication(), m, Toast.LENGTH_LONG).show()
 
-    fun importer(uri: Uri, detourer: Boolean, fin: (String, String) -> Unit) =
-        travail(if (detourer) "Je découpe la photo…" else "Ajout de l'image…") {
+    fun supprimer(id: String) { choisi = null; changer { k -> k.copy(calques = k.calques.filter { it.id != id }) } }
+
+    fun importer(uri: Uri, detourer: Boolean, role: String, fin: (String, String) -> Unit) =
+        travail(if (detourer) "Je découpe l'image…" else "Ajout de l'image…") {
             val orig = withContext(Dispatchers.IO) { d.importer(uri) }
-            val net = if (detourer) withContext(Dispatchers.Default) { runCatching { d.enleverFond(orig) }.getOrNull() } else null
-            if (detourer && net == null) dire("Je n'ai pas trouvé de personne sur cette photo : je l'ajoute telle quelle.")
+            val net = if (detourer) withContext(Dispatchers.Default) { runCatching { d.decouper(role, orig) }.getOrNull() } else null
+            if (detourer && net == null) dire(if (role == "signature") "Je n'ai pas pu séparer la signature du papier : je l'ajoute telle quelle." else "Je n'ai pas trouvé de personne sur cette photo : je l'ajoute telle quelle.")
             fin(net ?: orig, orig)
         }
 
@@ -154,6 +156,7 @@ class MainActivity : ComponentActivity() {
                                 Ecran.Accueil -> EcranAccueil(vm)
                                 Ecran.Editeur -> EcranEditeur(vm)
                                 Ecran.Contacts -> EcranContacts(vm)
+                                Ecran.Noms -> EcranNoms(vm)
                                 Ecran.Envoi -> EcranEnvoi(vm)
                             }
                         }
@@ -162,7 +165,7 @@ class MainActivity : ComponentActivity() {
                 }
                 BackHandler(vm.ecran != Ecran.Accueil && vm.ecran != Ecran.Lancement) {
                     if (vm.ecran == Ecran.Editeur && vm.choisi != null) vm.choisi = null
-                    else vm.ecran = if (vm.ecran == Ecran.Envoi) Ecran.Contacts else Ecran.Accueil
+                    else vm.ecran = when (vm.ecran) { Ecran.Envoi -> Ecran.Noms; Ecran.Noms -> Ecran.Contacts; else -> Ecran.Accueil }
                 }
             }
         }

@@ -30,6 +30,12 @@ data class Calque(
     val role: String = "",            // "photo", "logo", "signature"
     val remplir: Boolean = false,     // vrai = l'image remplit le cadre
     val masque: String = "rect",      // "rect", "arrondi", "cercle"
+    // recadrage : parts cachées de l'image à gauche, en haut, à droite et en bas (de 0 à 1)
+    val cadre: Boolean = false,       // vrai = le cadre épouse exactement la partie visible
+    val rg: Float = 0f, val rh: Float = 0f, val rd: Float = 0f, val rb: Float = 0f,
+    val etirer: Boolean = false,      // vrai = les bords déforment l'image au lieu de la rogner
+    val contour: Float = 0f,          // épaisseur de la bordure
+    val teinte: Int = 0,              // couleur d'encre d'une signature (0 = couleur d'origine)
     // décor
     val forme: String = "",
 )

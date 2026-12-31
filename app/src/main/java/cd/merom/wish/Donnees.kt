@@ -120,6 +120,49 @@ class Donnees(private val ctx: Context) {
         return enregistrer(Bitmap.createBitmap(src, g, ht, d - g + 1, bs - ht + 1))
     }
 
+    /** Photo d'une signature sur papier : enlève le papier (même avec des ombres) et garde l'encre. */
+    fun enleverPapier(chemin: String): String? {
+        val src = BitmapFactory.decodeFile(chemin)?.copy(Bitmap.Config.ARGB_8888, true) ?: return null
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h); src.getPixels(px, 0, w, 0, 0, w, h)
+        fun lum(c: Int) = (Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c)) / 10
+        if (px.count { it ushr 24 < 40 } > px.size / 10) return enregistrer(src)   // déjà transparente
+        // Clarté du papier autour de chaque point : le plus clair de chaque case, lissé entre les cases.
+        val n = max(12, max(w, h) / 28); val gw = (w + n - 1) / n; val gh = (h + n - 1) / n
+        val brut = FloatArray(gw * gh)
+        for (gy in 0 until gh) for (gx in 0 until gw) {
+            val histo = IntArray(256); var total = 0
+            for (y in gy * n until minOf(h, gy * n + n) step 2) for (x in gx * n until minOf(w, gx * n + n) step 2) { histo[lum(px[y * w + x])]++; total++ }
+            var reste = total / 10; var v = 255
+            while (v > 0 && reste - histo[v] >= 0) { reste -= histo[v]; v-- }
+            brut[gy * gw + gx] = v.toFloat()
+        }
+        val papier = FloatArray(gw * gh)
+        for (gy in 0 until gh) for (gx in 0 until gw) {
+            var m = 0f
+            for (b in maxOf(0, gy - 1)..minOf(gh - 1, gy + 1)) for (a in maxOf(0, gx - 1)..minOf(gw - 1, gx + 1)) m = max(m, brut[b * gw + a])
+            papier[gy * gw + gx] = m
+        }
+        var g = w; var d = -1; var ht = h; var bs = -1; var encre = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val fx = ((x.toFloat() / n) - .5f).coerceIn(0f, gw - 1f); val fy = ((y.toFloat() / n) - .5f).coerceIn(0f, gh - 1f)
+            val x0 = fx.toInt(); val y0 = fy.toInt(); val x1 = minOf(gw - 1, x0 + 1); val y1 = minOf(gh - 1, y0 + 1); val tx = fx - x0; val ty = fy - y0
+            val fond = (papier[y0 * gw + x0] * (1 - tx) + papier[y0 * gw + x1] * tx) * (1 - ty) + (papier[y1 * gw + x0] * (1 - tx) + papier[y1 * gw + x1] * tx) * ty
+            val c = px[y * w + x]
+            // une encre de couleur est repérée par son canal le plus sombre
+            val sombre = (lum(c) + minOf(Color.red(c), Color.green(c), Color.blue(c))) / 2f
+            val a = (((fond - sombre) / max(30f, fond) - .20f) / .25f).coerceIn(0f, 1f)
+            px[y * w + x] = (c and 0xFFFFFF) or ((a * 255).toInt() shl 24)
+            if (a > .6f) { encre++; if (x < g) g = x; if (x > d) d = x; if (y < ht) ht = y; if (y > bs) bs = y }
+        }
+        if (encre < px.size / 5000 || encre > px.size * .6 || d - g < 8 || bs - ht < 8) return null
+        src.setHasAlpha(true); src.setPixels(px, 0, w, 0, 0, w, h)
+        g = maxOf(0, g - 4); ht = maxOf(0, ht - 4); d = minOf(w - 1, d + 4); bs = minOf(h - 1, bs + 4)
+        return enregistrer(Bitmap.createBitmap(src, g, ht, d - g + 1, bs - ht + 1))
+    }
+
+    fun decouper(role: String, chemin: String) = if (role == "signature") enleverPapier(chemin) else enleverFond(chemin)
+
     /** Supprime les images qui ne servent plus à aucune carte. */
     fun menage(cartes: List<Carte>) {
         val utiles = cartes.flatMap { k -> k.calques.flatMap { listOf(it.fichier, it.original) } + k.fondImage }.toSet()

@@ -49,6 +49,8 @@ object Rendu {
         return BitmapFactory.decodeFile(chemin)?.also { images.put(chemin, it) }
     }
 
+    fun dimensions(chemin: String): Pair<Float, Float>? = image(chemin)?.let { it.width.toFloat() to it.height.toFloat() }
+
     /** Remplace {nom} ; sans nom, les lignes qui le contiennent disparaissent (sauf dans l'éditeur). */
     fun texteFinal(texte: String, nom: String?, editeur: Boolean): String = when {
         !texte.contains("{nom}") -> texte
@@ -126,25 +128,31 @@ object Rendu {
         val b = image(c.fichier)
         if (b == null) { if (editeur) emplacement(cv, r, c.role); return }
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (c.teinte != 0) p.colorFilter = PorterDuffColorFilter(c.teinte, PorterDuff.Mode.SRC_IN)
         val ex = c.w / b.width; val ey = c.h / b.height
         val e = if (c.remplir) max(ex, ey) else min(ex, ey)
         val lw = b.width * e; val lh = b.height * e
         // Une photo se pose sur le bas du cadre, un logo se centre.
         val haut = if (c.role == "photo" && !c.remplir) r.bottom - lh else -lh / 2
-        val dest = RectF(-lw / 2, haut, lw / 2, haut + lh)
-        cv.save()
-        if (c.remplir || c.masque != "rect") {
-            val zone = if (c.remplir) r else dest
-            val ch = Path()
+        val dest = if (c.cadre) r else RectF(-lw / 2, haut, lw / 2, haut + lh)
+        val source = if (!c.cadre) null else Rect((c.rg * b.width).roundToInt(), (c.rh * b.height).roundToInt(),
+            max((c.rg * b.width).roundToInt() + 1, ((1 - c.rd) * b.width).roundToInt()), max((c.rh * b.height).roundToInt() + 1, ((1 - c.rb) * b.height).roundToInt()))
+        val zone = if (c.remplir) r else dest
+        val m = min(zone.width(), zone.height())
+        val forme = Path().apply {
             when (c.masque) {
-                "cercle" -> { val m = min(zone.width(), zone.height()) / 2; ch.addCircle(zone.centerX(), zone.centerY(), m, Path.Direction.CW) }
-                "arrondi" -> { val m = min(zone.width(), zone.height()) * .12f; ch.addRoundRect(zone, m, m, Path.Direction.CW) }
-                else -> ch.addRect(zone, Path.Direction.CW)
+                "cercle" -> addCircle(zone.centerX(), zone.centerY(), m / 2, Path.Direction.CW)
+                "arrondi" -> addRoundRect(zone, m * .12f, m * .12f, Path.Direction.CW)
+                else -> addRect(zone, Path.Direction.CW)
             }
-            cv.clipPath(ch)
         }
-        cv.drawBitmap(b, null, dest, p)
+        cv.save()
+        if (c.remplir || c.masque != "rect") cv.clipPath(forme)
+        cv.drawBitmap(b, source, dest, p)
         cv.restore()
+        if (c.contour > 0) cv.drawPath(forme, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = c.contour; color = c.couleur; strokeJoin = Paint.Join.MITER
+        })
     }
 
     private fun emplacement(cv: Canvas, r: RectF, role: String) {
