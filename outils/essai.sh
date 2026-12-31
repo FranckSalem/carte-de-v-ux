@@ -17,6 +17,7 @@ P
 )
   if [ -n "$P" ]; then adb shell input tap $P; else echo "INTROUVABLE: $1" | tee -a $S/essai.txt; fi; sleep 2
 }
+adb shell settings put global hide_error_dialogs 1
 adb install -r app/build/outputs/apk/release/app-universal-release.apk | tee $S/essai.txt
 i=1; for c in "Joseph Mbala:0812345678" "Maman Marie:+243998765432" "Pasteur Emmanuel Kabongo wa Kabongo:0899999999"; do
   adb shell content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:
@@ -55,5 +56,5 @@ touche "Préparer"; sleep 3; cap 12_envoi
 touche "Autre application"; sleep 4; cap 13_partage
 adb shell input keyevent BACK; sleep 2; cap 14_retour
 touche "Oui, personne"; sleep 3; cap 15_suivant
-adb logcat -d -s AndroidRuntime:E > $S/plantages.txt
+adb logcat -d | grep -E "FATAL EXCEPTION|ANR in|cd.merom.wish.*Exception" > $S/plantages.txt
 true
